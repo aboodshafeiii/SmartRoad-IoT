@@ -1,0 +1,30 @@
+[theme]
+base = "light"
+font = "sans serif"
+
+[theme.light]
+primaryColor = "#294C3B"
+backgroundColor = "#F5F4EF"
+secondaryBackgroundColor = "#EAEDE4"
+textColor = "#303630"
+borderColor = "#DDE1D8"
+dataframeHeaderBackgroundColor = "#EAEDE4"
+
+[theme.dark]
+primaryColor = "#B4C7A6"
+backgroundColor = "#202620"
+secondaryBackgroundColor = "#303930"
+textColor = "#E8EBE4"
+borderColor = "#465046"
+dataframeHeaderBackgroundColor = "#303930"
+
+[theme.light.sidebar]
+backgroundColor = "#EAEDE4"
+secondaryBackgroundColor = "#FFFFFF"
+
+[theme.dark.sidebar]
+backgroundColor = "#252D25"
+secondaryBackgroundColor = "#303930"
+
+[browser]
+gatherUsageStats = false
