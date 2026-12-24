@@ -1,0 +1,5 @@
+2026-12-24T20:32:13.247Z | ROAD-01 | telemetry unavailable or stale
+2026-12-24T20:32:13.247Z | CAM-01 | telemetry unavailable or stale
+2026-12-24T20:32:13.247Z | RISK UNKNOWN | assessment unavailable
+2026-12-24T20:32:22.958Z | API FAILURE | connection failed or timed out
+2026-12-24T20:32:38.240Z | API RECOVERED | valid overview

@@ -1,0 +1,6 @@
+2026-12-24T20:33:29.259Z | CAM-01 | telemetry unavailable or stale
+2026-12-24T20:34:24.221Z | RISK CRITICAL | road only
+2026-12-24T20:34:39.249Z | RISK RECOVERED | LOW | road only
+2026-12-24T20:35:24.315Z | ROAD-01 | telemetry unavailable or stale
+2026-12-24T20:35:24.316Z | RISK UNKNOWN | assessment unavailable
+2026-12-24T20:35:44.345Z | ROAD-01 | telemetry recovered

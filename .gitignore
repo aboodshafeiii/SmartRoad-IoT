@@ -17,6 +17,9 @@ secrets.h
 data/*
 !data/.gitkeep
 
+# Local copies of earlier reports
+/docs/backups/
+
 # Large input videos
 samples/videos/*
 !samples/videos/.gitkeep

@@ -1,0 +1,240 @@
+[
+    {
+        "id": "a12f00ab00000000",
+        "type": "tab",
+        "label": "SmartRoad alerts",
+        "disabled": false,
+        "info": "Read-only polling of the local FastAPI overview. Open Debug for transitions. The local log is relative to the Node-RED working directory. State is kept in memory."
+    },
+    {
+        "id": "a12f00ab00000001",
+        "type": "inject",
+        "z": "a12f00ab00000000",
+        "name": "Every 5 s",
+        "props": [
+            {
+                "p": "payload"
+            },
+            {
+                "p": "requestTimeout",
+                "v": "4000",
+                "vt": "num"
+            },
+            {
+                "p": "followRedirects",
+                "v": "false",
+                "vt": "bool"
+            }
+        ],
+        "repeat": "5",
+        "crontab": "",
+        "once": true,
+        "onceDelay": "1",
+        "topic": "",
+        "payload": "",
+        "payloadType": "date",
+        "x": 100,
+        "y": 180,
+        "wires": [
+            [
+                "a12f00ab00000002"
+            ]
+        ]
+    },
+    {
+        "id": "a12f00ab00000002",
+        "type": "http request",
+        "z": "a12f00ab00000000",
+        "name": "GET /api/overview",
+        "method": "GET",
+        "ret": "obj",
+        "paytoqs": "ignore",
+        "url": "http://127.0.0.1:8000/api/overview",
+        "tls": "",
+        "persist": false,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": true,
+        "headers": [],
+        "x": 300,
+        "y": 180,
+        "wires": [
+            [
+                "a12f00ab00000004"
+            ]
+        ]
+    },
+    {
+        "id": "a12f00ab00000003",
+        "type": "catch",
+        "z": "a12f00ab00000000",
+        "name": "Request errors",
+        "scope": [
+            "a12f00ab00000002"
+        ],
+        "uncaught": false,
+        "x": 300,
+        "y": 260,
+        "wires": [
+            [
+                "a12f00ab00000004"
+            ]
+        ]
+    },
+    {
+        "id": "a12f00ab00000004",
+        "type": "function",
+        "z": "a12f00ab00000000",
+        "name": "API status",
+        "func": "const data = msg.payload;\nconst object = v => v !== null && typeof v === \"object\" && !Array.isArray(v);\nconst risk = data?.risk;\nconst valid = !msg.error && msg.statusCode === 200 && object(data) &&\n    Array.isArray(data.devices) && [\"road\", \"camera\", \"risk\"].every(\n        key => data[key] === null || object(data[key])) &&\n    (risk === null || ([\"LOW\",\"MODERATE\",\"HIGH\",\"CRITICAL\",\"UNKNOWN\"].includes(risk.risk_level) &&\n        typeof risk.road_available === \"boolean\" && typeof risk.camera_available === \"boolean\"));\n\nconst previous = context.get(\"online\");\ncontext.set(\"online\", valid);\nif (!valid) {\n    const reason = Number.isInteger(msg.statusCode) ?\n        (msg.statusCode === 200 ? \"invalid overview\" : \"HTTP \" + msg.statusCode) : \"connection failed or timed out\";\n    node.status({fill:\"red\", shape:\"ring\", text:reason});\n    return [null, previous === false ? null : {payload:\"API FAILURE | \" + reason}];\n}\nnode.status({fill:\"green\", shape:\"dot\", text:\"API online\"});\nreturn [{payload:data}, previous === false ? {payload:\"API RECOVERED | valid overview\"} : null];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "outputLabels": [
+            "Valid overview",
+            "API alerts"
+        ],
+        "x": 500,
+        "y": 220,
+        "wires": [
+            [
+                "a12f00ab00000005"
+            ],
+            [
+                "a12f00ab00000007"
+            ]
+        ]
+    },
+    {
+        "id": "a12f00ab00000005",
+        "type": "function",
+        "z": "a12f00ab00000000",
+        "name": "Device status",
+        "func": "const {road, camera, risk, devices} = msg.payload;\nconst now = Date.now();\nconst alerts = [];\n// MongoDB UTC timestamps can arrive from FastAPI without a zone suffix.\nfunction utc(value) {\n    if (typeof value !== \"string\" || !/^\\d{4}-\\d\\d-\\d\\dT/.test(value)) return NaN;\n    return Date.parse(/(Z|[+-]\\d\\d:\\d\\d)$/i.test(value) ? value : value + \"Z\");\n}\nfunction check(key, id, sample, available) {\n    const received = utc(sample?.received_at);\n    const state = devices.find(d => d?.device_id === id);\n    const offline = state?.status === \"offline\" &&\n        !(utc(state.updated_at) < received);\n    const ok = available === true && sample?.device_id === id && !offline &&\n        sample?.status !== \"offline\" && sample?.mqtt_connected !== false &&\n        now >= received && now - received <= 30000;\n    const previous = context.get(key);\n    if (!ok && previous !== false) alerts.push({payload:id + \" | telemetry unavailable or stale\"});\n    if (ok && previous === false) alerts.push({payload:id + \" | telemetry recovered\"});\n    context.set(key, ok);\n    return ok;\n}\nconst roadOK = check(\"road\", risk?.road_node_id || road?.device_id || \"ROAD-01\", road, risk?.road_available);\nconst cameraOK = check(\"camera\", risk?.camera_id || camera?.device_id || \"CAM-01\", camera, risk?.camera_available);\nconst label = \"Road \" + (roadOK ? \"on\" : \"off\") + \" / Camera \" + (cameraOK ? \"on\" : \"off\");\nnode.status({fill:roadOK && cameraOK ? \"green\" : \"yellow\", shape:\"dot\", text:label});\nreturn [{payload:{risk, roadOK, cameraOK}}, alerts];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "outputLabels": [
+            "Availability and central risk",
+            "Device alerts"
+        ],
+        "x": 700,
+        "y": 160,
+        "wires": [
+            [
+                "a12f00ab00000006"
+            ],
+            [
+                "a12f00ab00000007"
+            ]
+        ]
+    },
+    {
+        "id": "a12f00ab00000006",
+        "type": "function",
+        "z": "a12f00ab00000000",
+        "name": "Risk changes",
+        "func": "const {risk, roadOK, cameraOK} = msg.payload;\nconst level = risk?.risk_level || \"UNKNOWN\";\nconst active = context.get(\"active\");\nconst usable = (roadOK || cameraOK) && level !== \"UNKNOWN\" &&\n    (!risk.road_available || roadOK) && (!risk.camera_available || cameraOK);\n\nif (!usable) {\n    node.status({fill:\"grey\", shape:\"ring\", text:\"Unconfirmed\"});\n    if (context.get(\"unknown\")) return null;\n    context.set(\"unknown\", true);\n    return {payload:\"RISK UNKNOWN | assessment unavailable\"};\n}\ncontext.set(\"unknown\", false);\nconst scope = roadOK && cameraOK ? \"road and camera\" : roadOK ? \"road only\" : \"camera only\";\nif (level === \"HIGH\" || level === \"CRITICAL\") {\n    node.status({fill:\"red\", shape:\"dot\", text:level});\n    // Keep all sources involved in the incident until a confirmed LOW.\n    context.set(\"active\", {level, road:roadOK || !!active?.road, camera:cameraOK || !!active?.camera});\n    if (active?.level === level) return null;\n    return {payload:\"RISK \" + level + \" | \" + scope};\n}\nif (active && level === \"LOW\" && roadOK && (!active.camera || cameraOK)) {\n    context.set(\"active\", null);\n    node.status({fill:\"green\", shape:\"dot\", text:\"LOW\"});\n    return {payload:\"RISK RECOVERED | LOW | \" + scope};\n}\nnode.status({fill:active || level !== \"LOW\" ? \"yellow\" : \"blue\", shape:\"ring\",\n    text:active ? \"Awaiting confirmed LOW\" : level + \" / \" + scope});\nreturn null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "outputLabels": [
+            "Risk alerts"
+        ],
+        "x": 900,
+        "y": 100,
+        "wires": [
+            [
+                "a12f00ab00000007"
+            ]
+        ]
+    },
+    {
+        "id": "a12f00ab00000007",
+        "type": "function",
+        "z": "a12f00ab00000000",
+        "name": "Timestamp",
+        "func": "return {payload:new Date().toISOString() + \" | \" + msg.payload};",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "outputLabels": [
+            "Alert line"
+        ],
+        "x": 1080,
+        "y": 260,
+        "wires": [
+            [
+                "a12f00ab00000008",
+                "a12f00ab00000009"
+            ]
+        ]
+    },
+    {
+        "id": "a12f00ab00000008",
+        "type": "debug",
+        "z": "a12f00ab00000000",
+        "name": "Alerts",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1270,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "a12f00ab00000009",
+        "type": "file",
+        "z": "a12f00ab00000000",
+        "name": "Append log",
+        "filename": "alerts.log",
+        "filenameType": "str",
+        "appendNewline": true,
+        "createDir": false,
+        "overwriteFile": "false",
+        "encoding": "utf8",
+        "x": 1290,
+        "y": 300,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "a12f00ab0000000a",
+        "type": "comment",
+        "z": "a12f00ab00000000",
+        "name": "Read the local API",
+        "info": "Only GET requests. Request failures leave device and incident state unchanged.",
+        "x": 140,
+        "y": 80,
+        "wires": []
+    },
+    {
+        "id": "a12f00ab0000000b",
+        "type": "comment",
+        "z": "a12f00ab00000000",
+        "name": "Notify once per change",
+        "info": "Risk uses the central level. Missing inputs and MODERATE never clear an active incident.",
+        "x": 1140,
+        "y": 100,
+        "wires": []
+    }
+]
